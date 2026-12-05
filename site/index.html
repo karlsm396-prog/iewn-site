@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en-IE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IEWx · Ireland &amp; Europe Weather</title>
+<meta name="description" content="Coastal, river and mountain weather for all 32 counties: what is happening, and why, with every number traced to its source.">
+<meta name="theme-color" content="#0b6e99">
+<meta name="aiw-data-base" content="https://data.iewx.net/data/">
+<meta name="aiw-pic-base" content="https://data.iewx.net/">
+<link rel="canonical" href="https://iewx.net/">
+<link rel="manifest" href="manifest.webmanifest?v=0.44.1">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="img/icon-180.png?v=0.44.1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IEWx">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="public.css?v=0.44.1">
+<link rel="stylesheet" href="styles.css?v=0.44.1">
+</head>
+<body data-layer="everyone">
+<header class="top">
+  <div class="top-row">
+    <a class="brand" href="#/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0b6e99"/><path d="M6 20c3-3 5-3 8 0s5 3 8 0 3-3 4-2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M9 13l4-6 4 6M14 13l3-4 3 4" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span><b>IEWx · Ireland &amp; Europe Weather <span class="app-ver" id="appVersion">V0.44.1</span></b><small>32 counties · coast, rivers, mountains</small></span>
+    </a>
+    <div class="region" role="group" aria-label="Region">
+      <button type="button" data-region-btn="ireland" aria-pressed="true">Ireland</button>
+      <button type="button" data-region-btn="ireland_uk" aria-pressed="false">Ireland + UK</button>
+      <span class="region-later">Europe: coming later</span>
+    </div>
+    <div class="layer" role="group" aria-label="Detail level">
+      <button type="button" data-layer-btn="everyone" aria-pressed="true">Everyone</button>
+      <button type="button" data-layer-btn="enthusiast" aria-pressed="false">Enthusiast</button>
+    </div>
+  </div>
+</header>
+
+<main id="app" aria-live="polite">
+  <div class="card plain muted">Loading the latest feeds…</div>
+</main>
+
+<nav class="bottom" aria-label="Sections">
+  <a href="#/" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Map</a>
+  <a href="#/extremes" data-nav="extremes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 18l5-7 4 5 3-4 4 6"/><path d="M4 6h16"/></svg>Extremes</a>
+  <a href="#/charts" data-nav="charts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 14c3-6 6-6 9 0s6 6 9 0"/><path d="M3 9c3-4 6-4 9 0s6 4 9 0"/><path d="M3 19c3-3 6-3 9 0s6 3 9 0"/></svg>Charts</a>
+  <a href="#/warnings" data-nav="warnings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 17.5v.5"/></svg>Warnings</a>
+  <a href="#/provinces" data-nav="provinces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v7H4zM13 14h7v7h-7z"/></svg>Provinces</a>
+  <a href="#/about" data-nav="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7v.5"/></svg>Sources</a>
+</nav>
+
+<script src="scales.js?v=0.44.1"></script>
+<script src="map.js?v=0.44.1"></script>
+<script src="charts.js?v=0.44.1"></script>
+<script src="app.js?v=0.44.1"></script>
+</body>
+</html>
