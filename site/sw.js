@@ -1,4 +1,4 @@
-const V = '0.44.1';
+const V = '0.48.17';
 const SHELL = 'iewn-shell-v' + V;
 const FILES = ['./index.html?v=' + V, './app.js?v=' + V, './styles.css?v=' + V, './public.css?v=' + V, './manifest.webmanifest?v=' + V, './img/icon.svg', './img/icon-180.png?v=' + V, './scales.js?v=' + V, './map.js?v=' + V, './charts.js?v=' + V, './charts/basemap.json?v=' + V, './map/coast.json?v=' + V, './map/counties.json?v=' + V];
 self.addEventListener('install', e => {
