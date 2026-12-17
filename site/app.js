@@ -15,7 +15,7 @@
   const S = { feeds: {}, layer: 'everyone', loadedAt: null, error: null, coasts: {}, nations: null, areaBy: {}, mapView: null, mapSel: null, mapMode: 'stations' };
   const MA_MAX_LAG_MIN = 10;
   const MA_DISCLAIMER = "Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org.";
-  const APP_V = '0.44.1';
+  const APP_V = '0.48.17';
 
   
 
@@ -320,19 +320,125 @@
 
   const crumbs = parts => `<div class="crumbs">${parts.map((p, i) => p.href && i < parts.length - 1 ? `<a href="${p.href}">${esc(p.t)}</a> ›` : `<span>${esc(p.t)}</span>`).join(' ')}</div>`;
 
+  
+
+  function sourceNames() {
+    return { met_eireann_latest: 'Met Éireann observations', opw: 'OPW gauges', met_office_aws: 'Met Office observations (Northern Ireland and Great Britain)', marine_institute: 'Marine Institute buoys', mi_coastal: 'Marine Institute coastal stations', met_eireann_warnings: 'Met Éireann CAP feed', camp: 'Met Éireann climate stations (CAMP)', radar_uk: 'Met Office radar', satellite: 'Meteosat', sea_forecast: 'Marine Institute tide and surge', wave_model: 'Open-Meteo waves', meteoalarm: 'MeteoAlarm feed (Met Office, Environment Agency, Met Éireann)',
+      ea: 'Environment Agency gauges', sepa: 'SEPA gauges', nrw: 'Natural Resources Wales', cco: 'Channel Coastal Observatory', radar_opera: 'European radar (OPERA)', off_1: 'MeteoAlarm feed (Europe)', metar: 'Airport reports (METAR)', off_2: 'European rain gauges', off_3: 'European river gauges' };
+  }
+
   function sourceStatus() {
     const st = S.feeds.status; if (!st) return '';
-    const NAME = { met_eireann_latest: 'Met Éireann observations', opw: 'OPW gauges', met_office_aws: 'Met Office observations (Northern Ireland and Great Britain)', marine_institute: 'Marine Institute buoys', mi_coastal: 'Marine Institute coastal stations', met_eireann_warnings: 'Met Éireann warnings', camp: 'Met Éireann climate stations (CAMP)', radar_uk: 'Met Office radar', satellite: 'Meteosat', sea_forecast: 'Marine Institute tide and surge', wave_model: 'Open-Meteo waves', meteoalarm: 'MeteoAlarm warnings (Met Office, Environment Agency, Met Éireann)',
-      ea: 'Environment Agency gauges', sepa: 'SEPA gauges', nrw: 'Natural Resources Wales', cco: 'Channel Coastal Observatory', radar_opera: 'European radar (OPERA)', off_1: 'MeteoAlarm warnings (Europe)', metar: 'Airport reports (METAR)', off_2: 'European rain gauges', off_3: 'European river gauges' };
-    const rows = Object.entries(st.sources).filter(([k, v]) => v && 'limit_s' in v).map(([k, v]) => {
-      const extra = k === 'wave_model' && st.sources.open_meteo ? ` · ${st.sources.open_meteo.calls_today} of ${st.sources.open_meteo.daily_cap} calls today` : '';
-      return `<span class="chip ${v.stale ? 'stale' : ''}">${esc(NAME[k] || k)}: ${v.last_success ? ago(v.last_success) : 'no data yet'}${extra}</span>`;
-    });
+    const NAME = sourceNames();
+    const items = dsItems(st, NAME);
+    const probs = items.filter(i => i.s && i.s !== 'fresh' && i.s !== 'not configured').sort((a, b) => DS_ORDER.indexOf(a.s) - DS_ORDER.indexOf(b.s));
+    if (!items.length) return `<div class="status-bar ds-line"><b>Data sources</b>: no source status received · updated ${ago(st.generated_at)}. ${DS_GAP}</div>`;
     
 
-    const late = Object.values(st.sources).filter(v => v && 'limit_s' in v && v.stale).length;
-    if (!isEnth()) return `<div class="status-bar">Data updated ${ago(st.generated_at)}${late ? ` · ${late} source${late > 1 ? 's' : ''} running late: see <a href="#/about">Sources</a>` : ' · every source on time'}</div>`;
-    return `<div class="status-bar">Feeds built ${ago(st.generated_at)} · ${rows.join(' ')}</div>`;
+    
+
+    if (!isEnth()) {
+      if (!probs.length) return `<div class="status-bar ds-line"><b>Data sources</b>: no problems found · updated ${ago(st.generated_at)}</div>`;
+      return `<div class="status-bar ds-line"><b>Data sources</b>: ${probs.map(i => `${esc(i.name)}: ${dsBadge(i)}${dsWhy(i)}`).join('; ')} · updated ${ago(st.generated_at)}. ${DS_GAP} <a href="#/about">Sources</a></div>`;
+    }
+    const wave = st.sources.wave_model && st.sources.open_meteo ? ` · ${st.sources.open_meteo.calls_today} of ${st.sources.open_meteo.daily_cap} calls today` : '';
+    return `<div class="status-bar ds-line"><b>Data sources</b> · built ${ago(st.generated_at)}${probs.length ? `. ${DS_GAP}` : ''} ${items.map(i => `<span class="ds ds-${DS_CLASS[i.s] || 'unchecked'}">${esc(i.name)}: ${i.s ? dsBadge(i, true) : `read ${ago(i.v.last_success)}`}${i.k === 'wave_model' ? wave : ''}</span>`).join(' ')}</div>`;
+  }
+
+  
+
+  
+
+  const DS = { fresh: ['✓', 'Fresh'], partial: ['◐', 'Partly available'], late: ['◷', 'Late'], unavailable: ['✕', 'Unavailable'],
+    'not configured': ['–', 'Not configured'], notfresh: ['◷', 'Late or partly available'] };
+  const DS_CLASS = { fresh: 'fresh', partial: 'partial', late: 'late', notfresh: 'late', unavailable: 'unavailable', 'not configured': 'notconf' };
+  const DS_ORDER = ['unavailable', 'late', 'notfresh', 'partial'];
+  const DS_GAP = 'A late or missing source is not a sign of calm, dry or safe weather.';
+  const dsAge = s => { if (s == null) return ''; const m = Math.round(s / 60); return m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${Math.round(m / 1440)} d`; };
+  
+
+  
+
+  
+
+  function dsOf(k, v, gen) {
+    const lim = v.limit_s;
+    
+
+    const el = dsAgeNow(gen, 0) || 0;
+    const comps = Object.fromEntries(Object.entries(v.components || {}).map(([ck, c]) => [ck, dsNow(c, lim, el)]));
+    const conf = Object.values(comps).filter(c => c.state !== 'not configured');
+    const out = { k, v, comps, bad: conf.filter(c => c.state !== 'fresh').length, conf: conf.length, checked: true };
+    if (v.state && DS[v.state]) {
+      const age = dsAgeNow(v.last_data, v.data_age_s, el);
+      let s = v.state;
+      
+
+      
+
+      
+
+      if (conf.length && (s === 'fresh' || s === 'partial')) {
+        const fresh = conf.filter(c => c.state === 'fresh').length;
+        s = fresh === conf.length ? 'fresh' : conf.every(c => c.state === 'unavailable') ? 'unavailable' : fresh ? 'partial' : 'late';
+      } else if (s === 'fresh' && !conf.length && lim && age != null && age > lim) s = 'late';
+      return { ...out, s, last: v.last_data, age };
+    }
+    if (v.data_state) {
+      const age = dsAgeNow(v.last_observation, v.data_age_min != null ? v.data_age_min * 60 : null, el);
+      let s = v.data_state === 'lost' ? 'late' : DS[v.data_state] ? v.data_state : 'unavailable';
+      if (s === 'fresh' && age != null && age > RADAR_EU_FRESH_S) s = 'late';
+      return { ...out, s, last: v.last_observation, age };
+    }
+    if (v.key_state === 'waiting for key') return { ...out, s: 'not configured' };
+    const readAge = dsAgeNow(v.last_success, null, el);
+    if (!('limit_s' in v)) return v.last_success || v.last_attempt ? { ...out, s: null, checked: false, readAge } : null;
+    if (!v.last_success) return { ...out, s: 'unavailable', checked: false };
+    
+
+    
+
+    
+
+    const ageNow = v.age_s != null ? v.age_s + el : null;
+    if (v.stale || (lim && ((ageNow != null && ageNow > lim) || (readAge != null && readAge > lim)))) return { ...out, s: PUBLIC_MULTI.includes(k) ? 'notfresh' : 'late', checked: false, readAge };
+    return { ...out, s: null, checked: false, readAge };
+  }
+  
+
+  const dsAgeNow = (t, published, el) => { const ms = t ? Date.parse(t) : NaN; return Number.isFinite(ms) ? Math.max(0, Math.round((Date.now() - ms) / 1000)) : published != null ? published + (el || 0) : null; };
+  const dsNow = (c, lim, el) => { const age = dsAgeNow(c.last_data, c.data_age_s, el); const l = c.limit_s || lim;
+    return { ...c, data_age_s: age, state: c.state === 'fresh' && l && age != null && age > l ? 'late' : c.state }; };
+  
+
+  const RADAR_EU_FRESH_S = 40 * 60;
+  
+
+  const PUBLIC_MULTI = ['mi_coastal', 'satellite', 'off_2', 'off_3'];
+  const dsItems = (st, NAME) => Object.entries(st.sources).filter(([k, v]) => v && typeof v === 'object').map(([k, v]) => {
+    const i = dsOf(k, v, st.generated_at); return i && { ...i, name: NAME[k] || DS_NAME[k] || k }; }).filter(Boolean);
+  const DS_NAME = { gb_baseline: 'Environment Agency gauges, the year baseline', nrw: 'Natural Resources Wales', met_eireann_yesterday: 'Met Éireann daily values (yesterday)' };
+  const dsBadge = (i, withAge) => `<span class="ds-s ds-${DS_CLASS[i.s]}"><span class="ds-sym" aria-hidden="true">${DS[i.s][0]}</span> ${DS[i.s][1]}</span>${withAge && i.checked && i.age != null && i.s !== 'not configured' ? `, data ${dsAge(i.age)} old` : ''}`;
+  
+
+  const dsWhy = i => i.s === 'partial' && i.conf ? ` (${i.bad} of ${i.conf} parts not fresh)` : (i.s === 'late' || i.s === 'notfresh') && i.checked && i.age != null ? `, data ${dsAge(i.age)} old` : (i.s === 'late' || i.s === 'notfresh') && i.readAge != null ? `, last read ${dsAge(i.readAge)} ago` : '';
+  
+
+  
+
+  function dataSourcesCard(st) {
+    const NAME = sourceNames();
+    const rows = dsItems(st, NAME).map(i => {
+      const v = i.v;
+      const data = !i.checked ? (v.last_success ? `data age not checked (read ${esc(ago(v.last_success))})` : 'nothing read yet')
+        : i.s === 'not configured' ? '—' : i.last ? `${esc(fmtT(i.last))}, ${dsAge(i.age)} old` : v.state_rule && !('limit_s' in v) ? 'no time limit' : 'no valid data held';
+      const att = v.last_attempt ? `${esc(fmtT(v.last_attempt))}${v.last_attempt_ok === false ? ', failed' : ', ok'} (read ${esc(ago(v.last_attempt))})` : (v.last_success ? `read ${esc(ago(v.last_success))}` : '—');
+      const parts = Object.entries(i.comps).filter(([, c]) => c.state === 'late' || c.state === 'unavailable' || c.last_attempt_ok === false).map(([ck, c]) =>
+        `<li>${esc(ck)}: ${dsBadge({ s: c.state })}${c.last_data ? `, last data ${esc(fmtT(c.last_data))}, ${dsAge(c.data_age_s)} old` : ', no valid data held'}${c.last_attempt_ok === false ? `, last attempt failed${c.last_attempt_note || c.note ? `: ${esc(c.last_attempt_note || c.note)}` : ''}` : ''}</li>`).join('');
+      const nc = Object.entries(i.comps).filter(([, c]) => c.state === 'not configured').map(([ck]) => esc(ck));
+      return `<tr><td class="ds-src">${esc(i.name)}</td><td data-label="State">${i.s ? dsBadge(i) : '<span class="ds-s ds-unchecked">not checked</span>'}</td><td class="tiny" data-label="Last valid data">${data}</td><td class="tiny" data-label="Last attempt">${att}</td><td class="tiny note" data-label="Note">${esc(v.last_attempt_note || v.latest_day_held || '')}${parts ? `<ul class="ds-parts">${parts}</ul>` : ''}${nc.length ? `<div>Not configured: ${nc.join(', ')}</div>` : ''}</td></tr>`;
+    }).join('');
+    return `<div class="card enth" id="data-sources"><h3>Data sources</h3><p class="tiny">${DS.fresh[0]} ${DS.fresh[1]}: the newest valid data within the source's limit. ${DS.partial[0]} ${DS.partial[1]}: some parts are not. ${DS.late[0]} ${DS.late[1]}: the newest valid data is past the limit. ${DS.unavailable[0]} ${DS.unavailable[1]}: no valid data held. ${DS['not configured'][0]} ${DS['not configured'][1]}: waiting for its key. A source without a state is checked only by the time of its last read, which says nothing about the data's own age; for such a source Late means the age the box measures, counted on to now, is past its limit; that age may be its last read's, not its data's. ${DS_GAP}</p><div class="scroll"><table class="feedstatus ds-table"><tr><th>Source</th><th>State</th><th>Last valid data</th><th>Last attempt</th><th>Note</th></tr>${rows}</table></div>`;
   }
 
   function tile(label, w, icon, unitText, href) {
@@ -1402,10 +1508,15 @@
     const r = d.regions[slug];
     return { ...d, frames: r.frames || [], picture: r.picture, rect: r.picture && r.picture.rect_units, region_name: r.name, region_countries: r.countries || [] };
   }
+  
+
+  
+
+  const EU_RADAR_UNAVAILABLE = 'Radar unavailable — rainfall conditions unknown.';
   function euRadarWhy() {
     if (!S.area) return EU_COMING.radar;
-    if (!S.feeds.off_4) return 'The Europe radar feed (EUMETNET OPERA) has not been published yet.';
-    return 'No OPERA radar frame for this region has been fetched yet.';
+    const d = S.feeds.off_4, last = d && ((d.health || {}).last_observation || d.last_observation);
+    return `${EU_RADAR_UNAVAILABLE} ${last ? `Last valid observation ${irishTime(last, { date: true })}.` : 'No valid radar observation is on record.'}`;
   }
   
 
@@ -1425,7 +1536,7 @@
     const part = d.region_countries.filter(c => num(pct[c]) && pct[c] >= floor && pct[c] < 99.5).map(c => `${(euCountry(c) || {}).name || c} about ${Math.round(pct[c])} %`);
     return `${none.length ? `No open radar yet for ${none.join(', ')}. ` : ''}${part.length ? `Partly covered: ${part.join(', ')}. ` : ''}${!none.length && !part.length ? 'Radar covers every country of the region in the newest frame.' : ''}`;
   }
-  const euModeWhy = mode => mode === 'iso' ? `Isotherms: ${EU.isoWhy}` : mode === 'wind' ? `Wind flow: ${FLOW.why || 'reading the model wind…'}` : mode === 'radar' ? EU_COMING.radar : picWhyNot(mode);
+  const euModeWhy = mode => mode === 'iso' ? `Isotherms: ${EU.isoWhy}` : mode === 'wind' ? `Wind flow: ${FLOW.why || 'reading the model wind…'}` : mode === 'radar' ? euRadarWhy() : picWhyNot(mode);
   function euAgeLine() {
     const f = S.feeds.off_0; if (!f) return 'The METAR feed has not been published yet; the engine reads aviationweather.gov’s cache file every 10 minutes.';
     const st = metarView(), ages = st.map(s => s.age_min).filter(num);
@@ -1545,7 +1656,7 @@
     const f = S.feeds.off_3; if (!f || !f.countries) return [];
     const a = S.area;
     if (!a) return Object.entries(f.countries || {}).filter(([, c]) => c.at).map(([cc, c]) =>
-      ({ id: 'rivc_' + cc, name: riverName(cc), country: cc, lat: c.at[0], lon: c.at[1], tier: 'capital', rank: 0, river_txt: String(c.high || 0), river_col: c.worst_cls ? riverCol(c.worst_cls) : RIVER_GREY, river_cls: 'summary' }));
+      ({ id: 'rivc_' + cc, name: riverName(cc), country: cc, lat: c.at[0], lon: c.at[1], tier: 'capital', rank: 0, stale: !!c.stale, river_txt: c.stale ? '–' : String(c.high || 0), river_col: c.worst_cls && !c.stale ? riverCol(c.worst_cls) : RIVER_GREY, river_cls: 'summary' }));
     const need = riverNeed(); riverGaugesLoad(need);
     const gauges = [].concat(...need.map(cc => (Array.isArray(S.riverGauges[cc]) ? S.riverGauges[cc] : [])));
     const pick = g => a.kind === 'eu_region' ? (g.region_pick && (euCountry(g.cc) || {}).region === a.slug) : a.kind === 'country' ? g.cc === a.slug : true;
@@ -1555,7 +1666,8 @@
   function riverCoverage() {
     const f = S.feeds.off_3; if (!f) return '';
     const cv = f.coverage || {};
-    return `Rivers from ${(cv.countries || []).length} of ${cv.of || 47} countries, ${cv.gauges || 0} gauges (${(cv.countries || []).map(riverName).join(', ')}).`;
+    const st = (cv.stale_countries || []).map(cc => `${riverName(cc)} (last good read ${((f.countries || {})[cc] || {}).last_ok ? ago(f.countries[cc].last_ok) : 'none'})`);
+    return `Rivers from ${(cv.countries || []).length} of ${cv.of || 47} countries, ${cv.gauges || 0} gauges (${(cv.countries || []).map(riverName).join(', ')}).${st.length ? ` Not current now, shown with their last good read: ${st.join(', ')}.` : ''}`;
   }
   function riverLines() {
     const f = S.feeds.off_3, w = f && f.warnings && f.warnings.FR;
@@ -1588,14 +1700,22 @@
     const day = g.daily && g.at ? ` <span class="chip">daily ${flow ? 'mean' : 'value'}, ${esc(new Date(g.at).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', timeZone: 'UTC' }))}</span>` : '';
     const tr = g.trend ? `${esc(g.trend)}${num(g.delta_3h_m) ? ` (${g.delta_3h_m > 0 ? '+' : ''}${esc(g.delta_3h_m.toFixed(2))} m in 3 h)` : ''}` : '<span class="na">not enough readings yet</span>';
     return `<h3>${esc(g.name)}${g.river ? ` <span class="tiny">${esc(g.river)}</span>` : ''}</h3><p class="tiny">${esc(riverName(g.cc))} · ${esc(src.service || '')} · <b>observed (river gauge)</b></p>
-      <table class="kv">${row(flow ? 'Flow' : 'Level', `${m(g.level_m)}${day} <span class="tiny">${flow ? 'daily mean discharge, as the service publishes it' : g.daily ? 'the day’s value on the gauge’s own datum, not a current reading' : 'on the gauge’s own datum'}</span>`)}${row('Reading', g.at ? `${esc(fmtT(g.at))} (${esc(ago(g.at))})${g.current ? '' : ' <span class="chip stale">not current</span>'}` : '<span class="na">none stored yet</span>')}${row('3-hour change', tr)}${row('Class', `<span class="swatch" style="background:${riverCol(g.cls)}"></span> ${riverClassText(g)}`)}${(g.thresholds || []).length ? row('Published thresholds', g.thresholds.map(t => `${esc(t[0])} ${esc(Number(t[1]).toFixed(2))} m`).join('; ')) : ''}${num(g.pct) ? row('Percentile', `${esc(g.pct)} (of its own ${esc(g.days_held)} stored days)`) : ''}</table>
+      <table class="kv">${row(flow ? 'Flow' : 'Level', `${m(g.level_m)}${day} <span class="tiny">${flow ? 'daily mean discharge, as the service publishes it' : g.daily ? 'the day’s value on the gauge’s own datum, not a current reading' : 'on the gauge’s own datum'}</span>`)}${row('Reading', g.at ? `${esc(fmtT(g.at))} (${esc(ago(g.at))})${g.current ? '' : ' <span class="chip stale">not current</span>'}` : '<span class="na">none stored yet</span>')}${riverStaleRow(src, row)}${row('3-hour change', tr)}${row('Class', `<span class="swatch" style="background:${riverCol(g.cls)}"></span> ${riverClassText(g)}`)}${(g.thresholds || []).length ? row('Published thresholds', g.thresholds.map(t => `${esc(t[0])} ${esc(Number(t[1]).toFixed(2))} m`).join('; ')) : ''}${num(g.pct) ? row('Percentile', `${esc(g.pct)} (of its own ${esc(g.days_held)} stored days)`) : ''}</table>
       <div id="river-hydro" class="tiny">reading the last 48 hours…</div>
       <p class="tiny">${esc(src.licence || '')}${src.attribution ? `, ${esc(src.attribution)}` : ''}.</p>`;
+  }
+  
+
+  
+
+  function riverStaleRow(src, row) {
+    if (!src || !src.stale) return '';
+    return row('Service', `<span class="chip stale">unavailable</span> the last read did not complete; last good read ${src.last_ok ? `${esc(fmtT(src.last_ok))} (${esc(ago(src.last_ok))})` : 'none held'}`);
   }
   function riverCountryPanel(cc) {
     const f = S.feeds.off_3 || {}, c = (f.countries || {})[cc]; if (!c) return '<p class="tiny">No river data for this country.</p>';
     const o = c.official || {};
-    return `<h3>${esc(riverName(cc))}: rivers</h3><p class="tiny">${esc(c.service)} · ${esc(c.gauges)} gauges, ${esc(c.current)} reporting now · ${esc(c.with_thresholds)} with published thresholds · ${esc(c.with_baseline)} with a 30-day baseline</p>
+    return `<h3>${esc(riverName(cc))}: rivers</h3>${c.stale ? `<p class="rainnote"><b>Unavailable now: the last read of ${esc(c.service)} did not complete (${esc(c.stale_why || '')}).</b> Last good read ${c.last_ok ? `${esc(fmtT(c.last_ok))} (${esc(ago(c.last_ok))})` : 'none held'}. Each gauge shows its own reading time; none is shown as current.</p>` : ''}<p class="tiny">${esc(c.service)} · ${esc(c.gauges)} gauges, ${esc(c.current)} reporting now · ${esc(c.with_thresholds)} with published thresholds · ${esc(c.with_baseline)} with a 30-day baseline</p>
       <p>${esc(c.high)} gauge${c.high === 1 ? '' : 's'} in a high class${c.with_thresholds ? ` (${esc(o['1'] || 0)} at or above the first published threshold, ${esc(o['2'] || 0)} the second, ${esc(o['3'] || 0)} the third)` : ''}. Tap the country on the map, or choose it in the area list, for every gauge.</p>
       <p class="tiny">${esc(c.licence)}, ${esc(c.attribution)}.</p>`;
   }
@@ -2419,6 +2539,7 @@
         ${S.feeds.hotspots && S.feeds.hotspots.positions && S.feeds.hotspots.positions.source ? `<li><b>${esc(S.feeds.hotspots.positions.source)}</b> <span class="tiny">the hotspots' map pins: ${esc(S.feeds.hotspots.positions.rule)}</span> <a class="tiny" href="${esc(S.feeds.hotspots.positions.licence_url)}" target="_blank" rel="noopener">CC BY 4.0</a></li>` : ''}
         ${S.feeds.satellite ? `<li><b>${esc(S.feeds.satellite.satellite)}, ${esc(S.feeds.satellite.source)}</b> <span class="tiny">${esc(S.feeds.satellite.credit)}, ${esc(S.feeds.satellite.licence)} (${esc(S.feeds.satellite.licence_basis)})</span> <a class="tiny" href="${esc(S.feeds.satellite.licence_url)}" target="_blank" rel="noopener">deed</a></li>` : ''}</ul>
         <p class="tiny">Met Office warnings for Northern Ireland: ${esc(w && w.met_office_ni ? w.met_office_ni.reason : 'not connected')}</p></div>
+      <div class="card" id="posts-credit"><h3>Our Facebook posts and reels</h3><p class="tiny">The forecast posts and reels are made from the ECMWF IFS open data and say &ldquo;Contains modified ECMWF data (CC BY 4.0)&rdquo;. In full: Contains modified ECMWF data: ECMWF open data, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a>. Source: <a href="https://www.ecmwf.int/" target="_blank" rel="noopener">www.ecmwf.int</a>. ECMWF does not accept any liability for the data or its use. They are computer forecasts, not warnings: for warnings see Met &Eacute;ireann (met.ie) and, in Northern Ireland and Great Britain, the Met Office.</p></div>
       ${onEurope() ? europeSourcesCard() : ''}
       ${S.region === 'ireland_uk' && S.feeds.coast && S.feeds.coast.gb ? `<div class="card"><h3>The sea at Great Britain\u2019s shore</h3><p class="tiny">${esc(S.feeds.coast.gb.count)} Environment Agency tidal gauge${S.feeds.coast.gb.count === 1 ? '' : 's'}: ${esc(S.feeds.coast.gb.measured)}. ${esc(S.feeds.coast.gb.source)}. ${Object.values(S.feeds.coast.gb.not_connected || {}).map(esc).join(' ')}</p>${S.feeds.coast.gb.count ? `<ul class="list">${S.feeds.coast.gb.tidal_gauges.slice(0, 40).map(t => `<li><span><b>${esc(t.name)}</b>${t.area_name ? ` <span class="tiny">${esc(t.area_name)}</span>` : ''}<div class="sub">${num(t.level_m) ? `${t.level_m.toFixed(2)} m` : 'UNAVAILABLE'}${t.trend_3h && t.trend_3h.word ? ' · ' + esc(t.trend_3h.word) : ''}${num(t.age_min) ? ` · read ${t.age_min} min ago` : ''}${t.stale ? ' <span class="chip stale">stale</span>' : ''}</div></span></li>`).join('')}</ul>${S.feeds.coast.gb.count > 40 ? `<p class="tiny">${S.feeds.coast.gb.count - 40} more on their area pages.</p>` : ''}` : ''}</div>` : ''}
       ${S.region === 'ireland_uk' ? `<div class="card"><h3>Not yet available for Great Britain</h3><p class="tiny">Everything the Ireland map shows exists on the Ireland + UK map; these are the parts the wider map cannot fill yet, each with its reason and the source proposed for it.</p><ul>${GB_NOT_YET.map(g => `<li><b>${esc(g.what)}</b>: ${esc(g.why)}. <span class="tiny">Proposed: ${esc(g.proposed)}.</span></li>`).join('')}</ul></div>` : ''}
@@ -2436,7 +2557,7 @@
         <li>How live: Met Éireann's hourly reports are read every 2 minutes, the buoys every 10, the Marine Institute's coastal stations every 15, the Met Office within minutes of its publishing an hour (60 minutes after the hour ends), CAMP when Met Éireann rebuilds its files each hour. The map refreshes itself every minute.</li>
       </ul></div>
       ${(w && w.met_eireann && w.met_eireann.length) ? `<div class="card"><h3>All Met Éireann warnings in force</h3><ul class="list">${w.met_eireann.map(x => `<li><span>${levelChip(x.level)} <b>${esc(x.event)}</b>${x.marine ? ' <span class="chip">marine</span>' : ''}<div class="sub">${esc(x.area_desc)} · ${fmtT(x.onset)} to ${fmtT(x.expires)}</div><div class="sub">${esc(x.description)}</div></span></li>`).join('')}</ul></div>` : ''}
-      ${st ? `<div class="card enth"><h3>Feed status</h3><div class="scroll"><table class="feedstatus"><tr><th>Source</th><th>Last success</th><th>Last attempt</th><th>Note</th></tr>${Object.entries(st.sources).map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td>${esc(v.last_success ? fmtT(v.last_success) : '—')}${v.stale ? ' <span class="chip stale">stale</span>' : ''}</td><td class="tiny">${esc(v.last_attempt ? fmtT(v.last_attempt) : '')}${v.last_attempt_ok === false ? ' (failed)' : ''}</td><td class="tiny note">${esc(v.last_attempt_note || v.latest_day_held || '')}</td></tr>`).join('')}</table></div>${st.loop ? `<p class="tiny"><b>Data loop</b>: ${st.loop.restarts_72h && st.loop.restarts_72h.length ? `${st.loop.restarts_72h.length} restart${st.loop.restarts_72h.length > 1 ? 's' : ''} by the watchdog in the last 72 h, the last ${fmtT(st.loop.last_restart)}: ${st.loop.restarts_72h.map(r => `${fmtT(r.at)} (${r.kind === 'hung_restarted' ? 'hung' : 'not running'}, feeds ${Math.round((r.down_s || 0) / 60)} min stale)`).join('; ')}` : 'no restart by the watchdog in the last 72 h'}. ${esc(st.loop.rule)}</p>` : ''}<p class="tiny">Version ${esc(st.version)}</p></div>` : ''}
+      ${st ? `${dataSourcesCard(st)}${st.loop ? `<p class="tiny"><b>Data loop</b>: ${st.loop.restarts_72h && st.loop.restarts_72h.length ? `${st.loop.restarts_72h.length} restart${st.loop.restarts_72h.length > 1 ? 's' : ''} by the watchdog in the last 72 h, the last ${fmtT(st.loop.last_restart)}: ${st.loop.restarts_72h.map(r => `${fmtT(r.at)} (${r.kind === 'hung_restarted' ? 'hung' : 'not running'}, feeds ${Math.round((r.down_s || 0) / 60)} min stale)`).join('; ')}` : 'no restart by the watchdog in the last 72 h'}. ${esc(st.loop.rule)}</p>` : ''}<p class="tiny">Version ${esc(st.version)}</p></div>` : ''}
       ${sourceStatus()}`;
   }
 
@@ -3263,6 +3384,6 @@
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
-    navigator.serviceWorker.register('sw.js?v=0.44.1').catch(() => {});
+    navigator.serviceWorker.register('sw.js?v=0.48.17').catch(() => {});
   }
 })();
